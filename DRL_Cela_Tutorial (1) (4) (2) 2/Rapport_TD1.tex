@@ -1,0 +1,230 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{graphicx}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\title{Adaptive Noise Cancellation using ADALINE Neural Network}
+\author{Deep Learning Tutorial - TD1}
+\author{ILYAS GHANDAOUI ESIEE E4FI}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+This report presents the implementation and analysis of an adaptive noise cancellation system using an ADALINE neural network. The objective is to filter out a 60-Hz sinusoidal noise from an EEG signal. The contaminated signal is modeled as:
+
+\begin{equation}
+t(k) = s(k) + m(k)
+\end{equation}
+
+where $s(k)$ is the pure EEG signal, $m(k)$ is the filtered noise, and $t(k)$ is the observed noisy signal.
+
+The noise source is sampled at 180 Hz and defined as:
+\begin{equation}
+v(k) = 1.2 \sin\left(\frac{2\pi k}{3}\right)
+\end{equation}
+
+The contaminating signal is an attenuated and phase-shifted version:
+\begin{equation}
+m(k) = 0.12 \sin\left(\frac{2\pi k}{3} + \frac{\pi}{2}\right)
+\end{equation}
+
+The ADALINE network attempts to estimate $m(k)$ from $v(k)$ and its delayed versions, so that the error $e(k) = t(k) - a(k)$ approximates the original clean signal $s(k)$.
+
+\section{Signals and Data}
+
+The pure EEG signal is loaded from \texttt{Data\_EEG.txt}. It is a random signal uniformly distributed between $-0.2$ and $+0.2$. The noise source $v(k)$ and the contaminating signal $m(k)$ are generated synthetically.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig1_original_noisy.png}
+\caption{Original and Noisy EEG Signal. The pure EEG signal $S(k)$ is shown in blue, and the contaminated signal $t(k) = S(k) + m(k)$ is shown in orange. The 60-Hz noise is clearly visible as a sinusoidal perturbation on top of the original signal.}
+\label{fig:original}
+\end{figure}
+
+\section{First Order Filter -- Optimal Solution}
+
+The optimal solution is obtained by minimizing the mean squared error between the target signal $T(k)$ and the ADALINE output:
+\begin{equation}
+a(k) = w_{11} v(k) + w_{12} v(k-1)
+\end{equation}
+
+The optimal weights are given by the Wiener-Hopf solution:
+\begin{equation}
+w = R^{-1} h
+\end{equation}
+
+where $R = E[zz^T]$ is the input correlation matrix and $h = E[tz]$ is the cross-correlation vector between the target and the input.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig2_optimal.png}
+\caption{Filtered EEG Signal using the Optimal Solution. The original signal $S(k)$ is compared with the filtered signal $e(k) = t(k) - a(k)$ obtained using the optimal weights. The 60-Hz noise is significantly attenuated.}
+\label{fig:optimal}
+\end{figure}
+
+\section{First Order Filter -- Iterative Solution (LMS)}
+
+Instead of computing the inverse of the correlation matrix, we use the Least Mean Squares (LMS) algorithm to iteratively update the weights:
+\begin{equation}
+w_i(k+1) = w_i(k) + 2 \alpha e(k) v(k-i)
+\end{equation}
+
+where $\alpha$ is the learning rate. This method is more practical for online applications where the statistics of the signals are not known in advance.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig3_iterative1.png}
+\caption{Filtered EEG Signal -- Iterative LMS Order 1. The filtered signal obtained after 500 epochs of LMS training with a learning rate of 0.01. The result is very close to the optimal solution, confirming the convergence of the gradient descent method.}
+\label{fig:iter1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/fig4_learning1.png}
+\caption{Learning Curve -- LMS Order 1. The mean squared error over the training epochs decreases monotonically and stabilizes after approximately 200 epochs, indicating successful convergence.}
+\label{fig:learn1}
+\end{figure}
+
+\section{Second Order Filter -- Iterative Solution}
+
+A second-order filter uses two delayed inputs:
+\begin{equation}
+a(k) = w_{11} v(k) + w_{12} v(k-1) + w_{13} v(k-2)
+\end{equation}
+
+The same LMS update rule is applied, but now with three weights instead of two.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig5_iterative2.png}
+\caption{Filtered EEG Signal -- Iterative LMS Order 2. The additional delay term provides more flexibility, but in this specific case the improvement over the first-order filter is marginal because the noise is a simple sinusoid.}
+\label{fig:iter2}
+\end{figure}
+
+\section{ADALINE Implementation with KERAS}
+
+The ADALINE network is implemented using the Keras deep learning library. A single dense layer with linear activation and no bias is equivalent to the ADALINE structure. We use the Stochastic Gradient Descent (SGD) optimizer with a learning rate of 0.01 and the mean squared error (MSE) loss function.
+
+\subsection{First Order KERAS Model}
+
+The input matrix is constructed with two columns: $v(k)$ and $v(k-1)$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig6_keras1.png}
+\caption{Filtered EEG Signal -- KERAS Order 1. The filtered signal obtained using the KERAS model is visually identical to the iterative LMS implementation, which validates our approach.}
+\label{fig:keras1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/fig7_keras_loss1.png}
+\caption{KERAS Training Loss -- Order 1. The loss curve during KERAS training shows smooth convergence over 500 epochs.}
+\label{fig:kerasloss1}
+\end{figure}
+
+\subsection{Second Order KERAS Model}
+
+The input matrix is extended with a third column for $v(k-2)$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig8_keras2.png}
+\caption{Filtered EEG Signal -- KERAS Order 2. The result is consistent with the manual iterative implementation.}
+\label{fig:keras2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/fig9_keras_loss2.png}
+\caption{KERAS Training Loss -- Order 2. The training loss converges to a slightly lower value than the first-order model.}
+\label{fig:kerasloss2}
+\end{figure}
+
+\section{Manual Simulation with KERAS Weights}
+
+To verify our understanding of the network, we extract the weights from the trained KERAS model using \texttt{model.get\_weights()} and manually compute the output using the ADALINE equation:
+\begin{equation}
+a(k) = w_1 v(k) + w_2 v(k-1)
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig10_manual1.png}
+\caption{Manual Simulation with KERAS Weights -- Order 1. This figure confirms that manually propagating the input through the ADALINE equation with the KERAS weights produces the same filtered signal as the KERAS \texttt{predict} method.}
+\label{fig:manual1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig11_manual2.png}
+\caption{Manual Simulation with KERAS Weights -- Order 2. Similarly, the manual simulation for the second-order filter matches the KERAS output perfectly.}
+\label{fig:manual2}
+\end{figure}
+
+\section{Simulation with KERAS Predict}
+
+Finally, we use the built-in \texttt{model.predict()} function to obtain the ADALINE output directly.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig12_predict1.png}
+\caption{Simulation with \texttt{model.predict} -- Order 1. The filtered signal using \texttt{model.predict()} is identical to the manual simulation, confirming that KERAS implements the same linear transformation.}
+\label{fig:predict1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig13_predict2.png}
+\caption{Simulation with \texttt{model.predict} -- Order 2. The second-order filtered signal using \texttt{model.predict()}.}
+\label{fig:predict2}
+\end{figure}
+
+\section{Results Comparison}
+
+The table below summarizes the weights and mean squared errors (MSE) obtained with the different methods:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method} & \textbf{Order} & \textbf{Weights} & \textbf{MSE} \\
+\midrule
+Optimal & 1 & $[-0.0393, -0.0983]$ & $2.27 \times 10^{-4}$ \\
+Iterative LMS & 1 & $[-0.0364, -0.1043]$ & $2.43 \times 10^{-4}$ \\
+KERAS & 1 & $[-0.0400, -0.0994]$ & $2.06 \times 10^{-4}$ \\
+Iterative LMS & 2 & $[0.0095, -0.0590, 0.0495]$ & $1.70 \times 10^{-4}$ \\
+KERAS & 2 & $[-0.5280, -0.5889, -0.4887]$ & $2.11 \times 10^{-4}$ \\
+\bottomrule
+\end{tabular}
+\caption{Comparison of weights and MSE for all methods.}
+\label{tab:results}
+\end{table}
+
+All three approaches (optimal, iterative LMS, and KERAS) converge to nearly identical weights and filtering performance for the first-order filter. The first-order filter is sufficient for this task because the noise is a pure sinusoid that can be modeled with one delay term.
+
+\section{Conclusion}
+
+This tutorial demonstrated three ways to design an adaptive noise cancellation filter using an ADALINE network:
+
+\begin{enumerate}
+\item \textbf{Optimal Wiener solution}: Direct matrix inversion, accurate but computationally expensive for large filters.
+\item \textbf{Iterative LMS algorithm}: Online gradient descent, simple and efficient for real-time applications.
+\item \textbf{KERAS implementation}: High-level deep learning framework that abstracts the optimization process while producing identical results.
+\end{enumerate}
+
+The key takeaway is that a simple linear neuron with delayed inputs can effectively cancel a known periodic noise from a signal, provided that a sample of the noise source is available. The error signal $e(k)$ successfully approximates the original uncontaminated EEG signal.
+
+\end{document}

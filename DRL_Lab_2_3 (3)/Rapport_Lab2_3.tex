@@ -1,0 +1,194 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{graphicx}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\title{Reinforcement Learning on Grid World\\Lab 2 \& 3 Report}
+\author{Deep Learning Lab Assignment}
+\date{}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{Lab 2: Q-Learning and SARSA on Grid World}
+% ============================================================
+
+\subsection{Introduction}
+
+This lab focuses on implementing and comparing two fundamental reinforcement learning algorithms: \textbf{Q-Learning} and \textbf{SARSA}. Both algorithms learn to navigate a grid world environment by estimating the value of taking an action in a given state. The environment consists of a 10x10 grid with walls and a goal position.
+
+\subsubsection{Q-Learning (Off-Policy)}
+
+Q-Learning is a model-free, off-policy algorithm that learns the optimal action-value function. The update rule is:
+\begin{equation}
+Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \left( R_{t+1} + \gamma \max_{a} Q(s_{t+1}, a) - Q(s_t, a_t) \right)
+\end{equation}
+
+The agent updates its Q-table using the maximum Q-value of the next state, regardless of the action actually taken. This makes Q-Learning more aggressive in learning the optimal policy.
+
+\subsubsection{SARSA (On-Policy)}
+
+SARSA is a model-free, on-policy algorithm. The update rule is:
+\begin{equation}
+Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \left( R_{t+1} + \gamma Q(s_{t+1}, a_{t+1}) - Q(s_t, a_t) \right)
+\end{equation}
+
+SARSA uses the actual next action $a_{t+1}$ chosen by the current policy (including exploration) to update the Q-value. This makes SARSA more conservative, as it takes into account the exploration behavior.
+
+\subsection{Implementation}
+
+Both agents were implemented with an \textbf{$\epsilon$-greedy} exploration strategy. With probability $\epsilon$, a random action is chosen (exploration); otherwise, the action with the highest Q-value is selected (exploitation). The Q-table is initialized to zero for all state-action pairs.
+
+The training loop for each episode resets the agent to the starting position $(0,0)$ and runs until the goal is reached or a step limit is exceeded. The reward structure is $+100$ for reaching the goal and $-1$ for each step.
+
+\subsection{Experimental Results}
+
+\subsubsection{Steps and Rewards Comparison}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/lab2_steps_comparison.png}
+\caption{Total Steps per Episode for Q-Learning (blue) and SARSA (orange). Both agents show a decreasing trend in the number of steps as learning progresses, indicating convergence toward more efficient paths.}
+\label{fig:lab2_steps}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/lab2_rewards_comparison.png}
+\caption{Cumulative Rewards per Episode for Q-Learning (blue) and SARSA (orange). The logarithmic scale highlights the early learning phase where both agents accumulate negative rewards before discovering the goal.}
+\label{fig:lab2_rewards}
+\end{figure}
+
+\subsubsection{Q-Table and Action Table Visualization}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/lab2_qtable_qlearning.png}
+\caption{Q-Learning Agent: Q-Values Table (left) and Action Table (right). The heatmap shows the maximum Q-value for each position, and the arrows indicate the preferred action.}
+\label{fig:lab2_qtable_q}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/lab2_qtable_sarsa.png}
+\caption{SARSA Agent: Q-Values Table (left) and Action Table (right). Compared to Q-Learning, SARSA tends to favor safer paths around obstacles.}
+\label{fig:lab2_qtable_s}
+\end{figure}
+
+\subsection{Analysis and Conclusion}
+
+The experiments reveal distinct behaviors between Q-Learning and SARSA:
+
+\begin{itemize}
+\item \textbf{Q-Learning} converges faster in terms of steps per episode because it is off-policy and uses the maximum future Q-value. This makes it more aggressive in finding the shortest path, even if it involves risky moves near obstacles.
+\item \textbf{SARSA} is more conservative because it learns the value of the policy it is currently following, including exploratory actions. As a result, SARSA tends to choose safer paths that avoid cliffs and walls.
+\item Both agents successfully learn to reach the goal position. The Q-tables show high values near the goal and a clear policy gradient guiding the agent toward the destination.
+\end{itemize}
+
+\subsection{Experiments on Different Maps}
+
+The agents were also tested on alternative grid configurations loaded from \texttt{datas.json}, including maps with cliffs, marshes, and different wall layouts.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/lab2_map_1.png}\hfill
+\includegraphics[width=0.45\textwidth]{figures/lab2_map_2.png}
+\caption{Example grid configurations: map\_1 (left) and map\_2 (right). Blue cells are walls, yellow cells are cliffs, brown cells are marshes, green cells are goals, and the grey cell is the starting position.}
+\label{fig:lab2_maps}
+\end{figure}
+
+On maps with cliffs, SARSA consistently avoids the risky shortest path, whereas Q-Learning occasionally learns to pass close to cliffs to minimize travel distance. On maps with marshes, both agents learn to circumvent negative-reward regions.
+
+\newpage
+% ============================================================
+\section{Lab 3: Deep Q-Learning (DQN) on Grid World}
+% ============================================================
+
+\subsection{Introduction}
+
+Deep Q-Learning (DQN) extends the Q-Learning algorithm by replacing the Q-table with a \textbf{deep neural network}. This allows the agent to handle high-dimensional state spaces without explicitly storing a table for every state-action pair.
+
+The core idea is to use a Convolutional Neural Network (CNN) to approximate the Q-value function $Q(s, a; \theta)$, where $\theta$ represents the network parameters.
+
+\subsection{Architecture}
+
+\subsubsection{Replay Memory}
+
+The replay memory stores past experiences as tuples $(s_t, a_t, r_{t+1}, s_{t+1}, \text{done})$. During training, random mini-batches are sampled from this memory to break the correlation between consecutive samples and improve learning stability. Three specialized buffers are used:
+\begin{itemize}
+\item \textbf{General memory}: stores all experiences.
+\item \textbf{Positive memory}: stores experiences with positive rewards.
+\item \textbf{Positive trajectory memory}: stores full successful trajectories.
+\end{itemize}
+
+\subsubsection{Neural Network}
+
+The DQN architecture consists of:
+\begin{itemize}
+\item 3 convolutional layers with ReLU activation and dropout (kernel sizes 5, 4, 3)
+\item 2 fully connected layers mapping to the action space (4 actions)
+\end{itemize}
+
+The input is a 2-channel spatial representation of the grid: one channel for the player position and one for blocked positions.
+
+\subsubsection{Loss Function}
+
+The network is trained to minimize the temporal difference error:
+\begin{equation}
+\mathcal{L}(\theta) = \mathbb{E} \left[ \left( r + \gamma \max_{a'} Q(s', a'; \theta^-) - Q(s, a; \theta) \right)^2 \right]
+\end{equation}
+
+In our implementation, Smooth L1 Loss (Huber loss) is used instead of pure MSE for improved robustness to outliers.
+
+\subsection{Experimental Results}
+
+The DQN agent was trained for 200 episodes after a 1000-episode warm-up phase to populate the replay buffer.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/lab3_dqn_reward.png}
+\caption{Cumulated Reward per Episode for the DQN agent. The reward increases over episodes as the agent learns to reach the goal more efficiently.}
+\label{fig:lab3_reward}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/lab3_dqn_steps.png}
+\caption{Steps per Episode for the DQN agent. The number of steps decreases over training, indicating that the agent finds shorter paths to the goal.}
+\label{fig:lab3_steps}
+\end{figure}
+
+\subsection{Discussion}
+
+\subsubsection{Role of the Neural Network}
+The neural network generalizes across states by learning spatial features through convolutional layers. Unlike the Q-table, which requires explicit storage for every state, the CNN can estimate Q-values for unseen states based on learned patterns.
+
+\subsubsection{Role of Replay Memory and Minibatch}
+The replay memory breaks the temporal correlation between consecutive experiences. Sampling random minibatches ensures that the training data is more independently and identically distributed (i.i.d.), which is crucial for stable neural network training.
+
+\subsubsection{Relation between DQN Loss and Q-Learning Update}
+The DQN loss function is a direct translation of the Q-Learning Bellman equation into a differentiable form. While Q-Learning explicitly updates a table entry, DQN performs a gradient descent step on the network parameters to minimize the same temporal difference error.
+
+\subsection{Conclusion}
+
+This lab demonstrated the transition from tabular reinforcement learning (Q-Learning, SARSA) to deep reinforcement learning (DQN). Key takeaways include:
+\begin{itemize}
+\item Q-Learning is more aggressive and converges faster to the optimal path.
+\item SARSA is safer and accounts for exploration during learning.
+\item DQN scales to larger state spaces by using neural networks and replay memory.
+\item The replay buffer and CNN architecture are essential components for stable and efficient deep RL training.
+\end{itemize}
+
+\end{document}
